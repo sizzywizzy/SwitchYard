@@ -1,0 +1,8 @@
+# Load every dashboard JSON found in this folder inside the container.
+# docker-compose.yml mounts grafana/dashboard.json there.
+apiVersion: 1
+providers:
+  - name: switchyard
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

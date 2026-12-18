@@ -1,0 +1,68 @@
+# The whole stack on one machine:
+#
+#   docker compose up --build
+#
+#   http://localhost:8080          the balancer
+#   http://localhost:8081/status   live pool state (JSON)
+#   http://localhost:8081/metrics  what Prometheus scrapes
+#   http://localhost:9090          Prometheus
+#   http://localhost:3000          Grafana, dashboard already loaded, no login
+#
+# Break it on purpose:
+#   docker compose stop backend-2      kill a backend
+#   docker compose start backend-2     bring it back (watch slow start)
+#   edit config/docker/switchyard.yaml hot reload, no restart
+
+services:
+
+  switchyard:
+    build: .
+    image: switchyard:local
+    ports:
+      - "8080:8080"
+      - "8081:8081"
+    volumes:
+      # The config DIRECTORY is mounted, not the file: editors replace a file on
+      # save, and a single-file mount would keep pointing at the old one.
+      - ./config/docker:/config:ro
+    depends_on: [backend-1, backend-2, backend-3]
+
+  # Three copies of the test backend. Same image as the balancer, different
+  # main class. Compose's network gives each one a DNS name equal to its
+  # service name, which is what config/docker/switchyard.yaml points at.
+  backend-1:
+    build: .
+    image: switchyard:local
+    command: ["-cp", "switchyard.jar", "io.github.sizzywizzy.switchyard.Backend", "9000", "backend-1"]
+    environment: { BACKEND_QUIET: "1" }
+  backend-2:
+    build: .
+    image: switchyard:local
+    command: ["-cp", "switchyard.jar", "io.github.sizzywizzy.switchyard.Backend", "9000", "backend-2"]
+    environment: { BACKEND_QUIET: "1" }
+  backend-3:
+    build: .
+    image: switchyard:local
+    command: ["-cp", "switchyard.jar", "io.github.sizzywizzy.switchyard.Backend", "9000", "backend-3"]
+    environment: { BACKEND_QUIET: "1" }
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    environment:
+      # Local demo only: open the dashboard without a login screen.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/dashboard.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboard.json:/var/lib/grafana/dashboards/dashboard.json:ro
+    ports:
+      - "3000:3000"
+    depends_on: [prometheus]

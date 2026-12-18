@@ -1,0 +1,10 @@
+# Provisioning: Grafana reads this at startup, so the data source exists
+# without anyone clicking through the UI. The uid is what dashboard.json refers to.
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true

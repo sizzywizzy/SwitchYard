@@ -1,0 +1,12 @@
+# Prometheus PULLS: every scrape_interval it sends GET /metrics to each target
+# and stores what comes back as time series. Switchyard never pushes anything
+# and does not know Prometheus exists.
+
+global:
+  scrape_interval: 5s      # short, so the dashboard reacts within a demo
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: switchyard
+    static_configs:
+      - targets: ["switchyard:8081"]   # the admin port, by Compose service name
