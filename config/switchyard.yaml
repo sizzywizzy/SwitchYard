@@ -1,0 +1,37 @@
+# Switchyard configuration — for running on the laptop, backends on localhost.
+# (config/docker/switchyard.yaml is the same thing with container hostnames.)
+#
+# This file is watched. Save a change and it is live within a second: no
+# restart, no dropped requests. A change that does not validate is rejected
+# with a log line and the running config stays in place.
+# Only `listen`, `admin` and `threads` need a restart.
+
+listen: 8080            # where clients connect
+admin: 8081             # /metrics (Prometheus) and /status (JSON)
+threads: virtual        # virtual | platform  (platform = the week-1 model, kept for comparison)
+accessLog: true         # one JSON line per request on stdout
+
+timeouts:
+  connectMs: 1000       # TCP handshake with a backend
+  readMs: 5000          # longest silence from a backend before 504
+  clientReadMs: 30000   # longest silence from a client mid-request
+
+health:
+  path: /health
+  intervalMs: 2000      # active probe period
+  timeoutMs: 1000       # per probe
+  failureThreshold: 3   # consecutive failed REAL requests before passive ejection
+  ejectionMs: 10000     # how long a passive ejection lasts
+  slowStartMs: 30000    # ramp 10% -> 100% after a backend comes back
+
+pools:
+  - name: default
+    algorithm: round_robin   # round_robin | weighted_round_robin | least_connections | p2c
+    backends:
+      - { name: backend-1, host: localhost, port: 9001, weight: 1 }
+      - { name: backend-2, host: localhost, port: 9002, weight: 1 }
+      - { name: backend-3, host: localhost, port: 9003, weight: 1 }
+
+# Longest matching prefix wins. With no routes, everything goes to the first pool.
+routes:
+  - { prefix: /, pool: default }

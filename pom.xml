@@ -10,8 +10,7 @@
   Useful commands (always via the wrapper, never a global mvn):
     ./mvnw verify            compile, test, package the jar
     ./mvnw test              just the tests
-    ./mvnw -q exec:java      (later) run the balancer
-    java -jar target/switchyard-0.1.0-SNAPSHOT.jar
+    java -jar target/switchyard-0.1.0-SNAPSHOT.jar config/switchyard.yaml
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -44,10 +43,30 @@
 
     <!-- Dependency versions live here so each is changed in exactly one place. -->
     <junit.version>5.14.4</junit.version>
+    <snakeyaml.version>2.4</snakeyaml.version>
+    <micrometer.version>1.15.0</micrometer.version>
   </properties>
 
   <dependencies>
-    <!-- The only dependency for now. junit-jupiter is an aggregator that pulls
+    <!-- Reads config/switchyard.yaml into plain maps and lists. Used only in
+         Config.java, with SafeConstructor, so a config file can never make the
+         parser instantiate arbitrary classes. -->
+    <dependency>
+      <groupId>org.yaml</groupId>
+      <artifactId>snakeyaml</artifactId>
+      <version>${snakeyaml.version}</version>
+    </dependency>
+
+    <!-- Metrics. Micrometer is the instrumentation API (counters, gauges,
+         timers); this artifact adds the registry that renders them in the
+         Prometheus text format for /metrics. It pulls in micrometer-core. -->
+    <dependency>
+      <groupId>io.micrometer</groupId>
+      <artifactId>micrometer-registry-prometheus</artifactId>
+      <version>${micrometer.version}</version>
+    </dependency>
+
+    <!-- Tests only. junit-jupiter is an aggregator that pulls
          in the API, the parameterised-test support and the engine together.
          scope=test keeps it off the runtime classpath and out of the jar. -->
     <dependency>
@@ -96,6 +115,45 @@
             </manifest>
           </archive>
         </configuration>
+      </plugin>
+
+      <!-- Folds the dependencies into the jar during `package`, so
+           `java -jar target/switchyard-0.1.0-SNAPSHOT.jar` runs with no
+           classpath to assemble. The Docker image copies this one file. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-shade-plugin</artifactId>
+        <version>3.6.0</version>
+        <executions>
+          <execution>
+            <phase>package</phase>
+            <goals>
+              <goal>shade</goal>
+            </goals>
+            <configuration>
+              <createDependencyReducedPom>false</createDependencyReducedPom>
+              <filters>
+                <!-- Signature files of the original jars are invalid once the
+                     jars are merged, and module descriptors mean nothing on
+                     the classpath. -->
+                <filter>
+                  <artifact>*:*</artifact>
+                  <excludes>
+                    <exclude>META-INF/*.SF</exclude>
+                    <exclude>META-INF/*.DSA</exclude>
+                    <exclude>META-INF/*.RSA</exclude>
+                    <exclude>module-info.class</exclude>
+                    <exclude>META-INF/versions/*/module-info.class</exclude>
+                  </excludes>
+                </filter>
+              </filters>
+              <transformers>
+                <!-- Merges META-INF/services files instead of letting one overwrite another. -->
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+              </transformers>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>
